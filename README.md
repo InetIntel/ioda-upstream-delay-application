@@ -113,7 +113,7 @@ target files, parallel bucketing. It is reference only and is never read.
 Every key is required except `vp.hostname` (null derives it from the machine)
 and the three under `options`, whose defaults are documented in both files.
 
-Three settings can be overridden per vantage point, set in its
+These settings can be overridden per vantage point, set in its
 `docker-compose.yaml`. These win over the file, and are how a host is tuned
 without editing it:
 
@@ -122,6 +122,15 @@ without editing it:
 | `PROBE_RATE` | `prober.probe_rate` |
 | `INTERVAL` | `prober.interval` |
 | `BW_LIMIT` | `reporting.bw_limit` |
+| `SOURCE_ADDRESS` | `prober.source_address` |
+| `SOURCE_INTERFACE` | `prober.source_interface` |
+
+`SOURCE_ADDRESS` / `SOURCE_INTERFACE` pin yarrp (`-a`) to one local IPv4
+address, so probing can stay on its own NIC while other scans use another.
+The address must be assigned to the host, and the container must run with
+`network_mode: host`. The kernel still picks the outgoing NIC from the routing
+table, so a multi-homed host needs source-based policy routing for the
+address (`ip rule from <addr> lookup <table>`).
 
 Anything invalid - a missing section, a bad probe rate, a duplicate or
 unusable profile name, a `max_ttl` out of range - is reported at startup,

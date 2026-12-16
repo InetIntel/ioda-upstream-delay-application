@@ -123,6 +123,8 @@ def run_one_scan(profile, bucket, ip_list, probe_rate, instance, cfg, cycle_star
     ]
     if port is not None:
         yarrp_cmd += ["-p", str(port)]
+    if cfg["prober"].get("source_address"):
+        yarrp_cmd += ["-a", cfg["prober"]["source_address"]]
     if instance is not None:
         # Only passed when buckets run concurrently. yarrp encodes the
         # instance in the high byte of the probe's IP ID and its listener
@@ -176,6 +178,7 @@ def run_one_scan(profile, bucket, ip_list, probe_rate, instance, cfg, cycle_star
         "scan_start": scan_start.isoformat(),
         "attempt": attempt,
         "instance": instance,
+        "source_address": cfg["prober"].get("source_address"),
         "allocated_probe_rate": probe_rate,
         "profile_probe_rate": config_mod.profile_probe_rate(profile, cfg),
         "max_ttl": max_ttl,

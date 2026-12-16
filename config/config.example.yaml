@@ -24,6 +24,16 @@ prober:
   interval: 1800
   max_ttl: 32
 
+  # Pin probes to one local IPv4 address, e.g. to keep yarrp on its own NIC
+  # while other scans use another. source_address wins if both are set;
+  # source_interface uses that NIC's primary IPv4 address. Null for both lets
+  # the kernel pick (the default route's address). Packets leave by whichever
+  # NIC the routing table picks for the source address, so a multi-homed host
+  # needs source-based policy routing (ip rule from <addr> lookup <table>).
+  # Overridden by $SOURCE_ADDRESS / $SOURCE_INTERFACE.
+  source_address:   null
+  source_interface: null
+
 
 reporting:
   destination:       ioda-ud@traversa.cc.gatech.edu:/traversa-pool/upstream-delay/incoming

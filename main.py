@@ -43,6 +43,14 @@ def main():
     for warning in warnings:
         logging.warning(warning)
     logging.info("Configuration loaded from %s", cfg["config_path"])
+    prober = cfg["prober"]
+    if prober["source_address"]:
+        logging.info(
+            "Probing from source address %s%s", prober["source_address"],
+            f" (interface {prober['source_interface']})" if prober["source_interface"] else "",
+        )
+    else:
+        logging.info("Probing from the default route's source address")
 
     for key in ("staging_dir", "outbox_dir", "scan_log_dir"):
         os.makedirs(cfg["paths"][key], exist_ok=True)

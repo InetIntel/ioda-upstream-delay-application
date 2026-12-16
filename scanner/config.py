@@ -1,5 +1,8 @@
+import fcntl
+import ipaddress
 import os
 import socket
+import struct
 
 import yaml
 
@@ -23,6 +26,9 @@ REQUIRED_PATHS = (
     "manifest_path", "log_path", "yarrp_bin",
 )
 REQUIRED_PROBER = ("probe_rate", "interval", "max_ttl")
+# Optional: pin yarrp to one local address / NIC. Both null (the default)
+# leaves the choice to the kernel's routing table.
+OPTIONAL_PROBER = ("source_address", "source_interface")
 REQUIRED_REPORTING = ("destination", "port", "bw_limit", "ssh_identity_file")
 
 # The only keys that may be omitted, with the value used when they are.
@@ -34,6 +40,8 @@ ENV_OVERRIDES = {
     "PROBE_RATE": ("prober", "probe_rate", int),
     "INTERVAL": ("prober", "interval", int),
     "BW_LIMIT": ("reporting", "bw_limit", str),
+    "SOURCE_ADDRESS": ("prober", "source_address", str),
+    "SOURCE_INTERFACE": ("prober", "source_interface", str),
 }
 
 KNOWN_TOP_LEVEL = {"paths", "vp", "prober", "reporting", "options", "scans"}
@@ -49,7 +57,7 @@ def collect_unknown_keys(config):
     known = {
         "paths": set(REQUIRED_PATHS),
         "vp": {"hostname"},
-        "prober": set(REQUIRED_PROBER),
+        "prober": set(REQUIRED_PROBER) | set(OPTIONAL_PROBER),
         "reporting": set(REQUIRED_REPORTING),
         "options": set(OPTIONAL_OPTIONS),
     }
@@ -102,6 +110,58 @@ def resolve_hostname(config):
     return hostname
 
 
+SIOCGIFADDR = 0x8915
+
+
+def interface_ipv4(name):
+    """The primary IPv4 address of a local interface (what `ip addr` lists first)."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            packed = fcntl.ioctl(
+                s.fileno(), SIOCGIFADDR, struct.pack("256s", name.encode()[:15])
+            )
+        except OSError as e:
+            raise ConfigError(
+                f"prober.source_interface {name!r} has no usable IPv4 address ({e}). "
+                f"The container must use network_mode: host to see the host's NICs."
+            )
+    return socket.inet_ntoa(packed[20:24])
+
+
+def resolve_source_address(prober):
+    """Turns source_address / source_interface into the single address yarrp
+    is given with -a, or None to let the kernel choose.
+
+    source_address wins if both are set. Packets leave by whichever NIC the
+    routing table picks for that source address, so on a multi-homed host
+    this relies on source-based policy routing (`ip rule from <addr> ...`).
+    """
+    for key in OPTIONAL_PROBER:
+        prober.setdefault(key, None)
+    address = prober["source_address"]
+    interface = prober["source_interface"]
+    if not address and interface:
+        address = interface_ipv4(interface)
+    if not address:
+        prober["source_address"] = None
+        return None
+
+    try:
+        ipaddress.IPv4Address(address)
+    except ValueError:
+        raise ConfigError(f"prober.source_address must be an IPv4 address, got {address!r}")
+    # Binding fails with EADDRNOTAVAIL unless the address is assigned to this host.
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.bind((address, 0))
+        except OSError as e:
+            raise ConfigError(
+                f"source address {address} is not usable on this host ({e})"
+            )
+    prober["source_address"] = address
+    return address
+
+
 def validate(config):
     # Raises ConfigError on anything that would make a run meaningless
     paths = require_section(config, "paths", REQUIRED_PATHS)
@@ -115,6 +175,7 @@ def validate(config):
             raise ConfigError(f"prober.{key} must be a positive integer, got {prober[key]!r}")
     if prober["max_ttl"] > 255:
         raise ConfigError(f"prober.max_ttl must be at most 255, got {prober['max_ttl']}")
+    resolve_source_address(prober)
 
     require_section(config, "reporting", REQUIRED_REPORTING)
 

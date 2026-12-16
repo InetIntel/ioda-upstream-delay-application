@@ -16,6 +16,8 @@ prober:
   probe_rate: 30000   # overridden by $PROBE_RATE
   interval: 1800       # overridden by $INTERVAL
   max_ttl: 32
+  source_address:   null   # pin yarrp to this local IPv4; overridden by $SOURCE_ADDRESS
+  source_interface: null   # or use this NIC's primary IPv4; overridden by $SOURCE_INTERFACE
 
 reporting:
   destination:       ioda-ud@traversa.cc.gatech.edu:/traversa-pool/upstream-delay/incoming
